@@ -27,7 +27,14 @@ export type Completion = {
   prevDue: number;
 };
 
-export type State = { reminders: Reminder[]; slots: Slot[]; log: Completion[]; version?: number };
+export type State = {
+  reminders: Reminder[];
+  slots: Slot[];
+  log: Completion[];
+  version?: number;
+  /** Professional tasks not yet accepted by the AlpesOS drop box. */
+  outbox?: { id: string; texte: string; quand: string }[];
+};
 
 export const DEFAULT_SLOTS: Slot[] = [
   { id: 'matin', name: 'Matin', time: '09:00' },

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Completion, Reminder, State, dayLabel, fmtTime, firstDue, makeRepeat, newId, repeatLabel, timeOf, undo } from './src/model';
+import { proEnabled, proTask, sendPro } from './src/alpesos';
 import { ACTION_DONE, ACTION_SNOOZE, applyDone, payloadOf, setupNotifications, syncNotifications } from './src/notifications';
 import { Draft } from './src/parse';
 import { emptyState, loadState, saveState } from './src/store';
@@ -45,11 +46,32 @@ function Main() {
   const [toastAnim] = useState(() => new Animated.Value(0));
   const stateRef = useRef<State | null>(null);
   stateRef.current = state;
+  const sending = useRef(false);
 
   const commit = useCallback((next: State) => {
     setState(next);
     saveState(next);
     syncNotifications(next).catch(() => {});
+  }, []);
+
+  // Pushes waiting professional tasks to the AlpesOS drop box; true when nothing is left.
+  const flushPro = useCallback(async () => {
+    const waiting = stateRef.current?.outbox ?? [];
+    if (sending.current || !waiting.length || !proEnabled()) return !waiting.length;
+    sending.current = true;
+    try {
+      const sent = new Set(await sendPro(waiting));
+      const cur = stateRef.current;
+      if (sent.size && cur) {
+        const next = { ...cur, outbox: (cur.outbox ?? []).filter((t) => !sent.has(t.id)) };
+        stateRef.current = next;
+        setState(next);
+        saveState(next);
+      }
+      return !(stateRef.current?.outbox ?? []).length;
+    } finally {
+      sending.current = false;
+    }
   }, []);
 
   const say = useCallback(
@@ -93,6 +115,7 @@ function Main() {
       stateRef.current = loaded;
       await setupNotifications().catch(() => false);
       syncNotifications(loaded).catch(() => {});
+      flushPro().catch(() => {});
       const last = await Notifications.getLastNotificationResponseAsync();
       if (last) {
         await Notifications.clearLastNotificationResponseAsync();
@@ -109,7 +132,9 @@ function Main() {
       setNow(Date.now());
       const fresh = await loadState();
       setState(fresh);
+      stateRef.current = fresh;
       syncNotifications(fresh).catch(() => {});
+      flushPro().catch(() => {});
     });
     // Launched as the Android assistant: go straight to dictation.
     const openVoice = (url?: string | null) => {
@@ -127,11 +152,22 @@ function Main() {
       app.remove();
       clearInterval(tick);
     };
-  }, [handleResponse]);
+  }, [handleResponse, flushPro]);
 
   if (!state) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
   const save = (d: Draft, id?: string) => {
+    if (d.pro && !id && proEnabled()) {
+      // A professional task never rings here: it waits in the outbox until AlpesOS has it.
+      const next = { ...state, outbox: [...(state.outbox ?? []), proTask(d, newId())] };
+      stateRef.current = next;
+      commit(next);
+      setEdit(null);
+      flushPro()
+        .then((ok) => say(ok ? 'Envoyé à AlpesOS' : 'Pas de réseau : envoi à AlpesOS dès que possible'))
+        .catch(() => say('Pas de réseau : envoi à AlpesOS dès que possible'));
+      return;
+    }
     const repeat = makeRepeat(d.repeat, d.day, d.days);
     const due = firstDue(repeat, d.day, d.time, Date.now());
     const old = id ? state.reminders.find((r) => r.id === id) : undefined;

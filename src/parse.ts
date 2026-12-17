@@ -6,9 +6,14 @@ export type Draft = {
   time: string;
   repeat: RepeatKind;
   days: number[];
+  /** Professional task: sent to AlpesOS instead of ringing on the phone. */
+  pro?: boolean;
 };
 
 type Found = Partial<Omit<Draft, 'title'>> & { dayGiven?: boolean; timeGiven?: boolean };
+
+/** A sentence that starts with "pro" ("pro : relancer Simatis demain") is a professional task. */
+const PRO_RE = /^pro\b\s*[:,.-]?\s*/;
 
 const DAY_RE = DAY_FULL.join('|');
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -47,6 +52,7 @@ export function parse(text: string, slots: Slot[], now: number): Draft {
     }
   };
 
+  take(PRO_RE, () => (found.pro = true));
   take(/^(rappelle[- ]?moi|n'oublie pas|il faut|pense à)\s+(de |d'|d |qu'il faut |que |à )?/, () => {});
 
   // Repeat rules
@@ -133,6 +139,7 @@ export function parse(text: string, slots: Slot[], now: number): Draft {
     time: found.time ?? draft.time,
     repeat: found.repeat ?? 'once',
     days: found.days ?? [],
+    ...(found.pro ? { pro: true } : {}),
   };
   // A time given without a day that is already past today means tomorrow.
   if (!found.dayGiven && found.timeGiven && result.repeat === 'once' && at(startOfDay(now), result.time) <= now) {
