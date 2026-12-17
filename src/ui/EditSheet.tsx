@@ -59,6 +59,8 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
   const [micError, setMicError] = useState('');
   const input = useRef<TextInputInstance>(null);
   const heard = useRef('');
+  // Once Perso or Pro is tapped, typing no longer overrides that choice with a guess.
+  const proChosen = useRef<boolean | null>(null);
 
   async function startListening() {
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
@@ -83,7 +85,10 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
 
   const applyText = (t: string) => {
     setText(t);
-    if (target.mode !== 'edit') setDraft(parse(t, slots, Date.now()));
+    if (target.mode !== 'edit') {
+      const d = parse(t, slots, Date.now());
+      setDraft(proChosen.current === null ? d : { ...d, pro: proChosen.current });
+    }
   };
 
   useSpeechRecognitionEvent('result', (e) => {
@@ -156,8 +161,14 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
         <>
           <Label>Pour</Label>
           <View style={st.row}>
-            <Chip label="Perso" on={!pro} onPress={() => setDraft({ ...draft, pro: false })} />
-            <Chip label="Pro" sub="AlpesOS" on={pro} onPress={() => setDraft({ ...draft, pro: true, repeat: 'once' })} />
+            <Chip label="Perso" on={!pro} onPress={() => {
+                proChosen.current = false;
+                setDraft({ ...draft, pro: false });
+              }} />
+            <Chip label="Pro" sub="AlpesOS" on={pro} onPress={() => {
+                proChosen.current = true;
+                setDraft({ ...draft, pro: true, repeat: 'once' });
+              }} />
           </View>
         </>
       ) : null}

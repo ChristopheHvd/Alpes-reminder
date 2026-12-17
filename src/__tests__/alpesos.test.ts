@@ -13,7 +13,7 @@ describe('pro tasks', () => {
   });
 
   it('a word that only starts with "pro" is not', () => {
-    expect(parse('projet maison demain', DEFAULT_SLOTS, NOW).pro).toBeUndefined();
+    expect(parse('projet maison demain', DEFAULT_SLOTS, NOW).pro).toBe(false);
   });
 
   const ok = (status: number) => ({ ok: status < 300, status }) as Response;
