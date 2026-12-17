@@ -2,6 +2,7 @@ import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputInstance, View } from 'react-native';
+import { proEnabled } from '../alpesos';
 import { DAY_FULL, DAY_LETTER, Reminder, RepeatKind, Slot, WEEK, addDays, at, startOfDay, timeOf } from '../model';
 import { Draft, defaultDraft, parse } from '../parse';
 import { c, f } from '../theme';
@@ -58,6 +59,8 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
   const [micError, setMicError] = useState('');
   const input = useRef<TextInputInstance>(null);
   const heard = useRef('');
+  // Once Perso or Pro is tapped, typing no longer overrides that choice with a guess.
+  const proChosen = useRef<boolean | null>(null);
 
   async function startListening() {
     const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
@@ -82,7 +85,10 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
 
   const applyText = (t: string) => {
     setText(t);
-    if (target.mode !== 'edit') setDraft(parse(t, slots, Date.now()));
+    if (target.mode !== 'edit') {
+      const d = parse(t, slots, Date.now());
+      setDraft(proChosen.current === null ? d : { ...d, pro: proChosen.current });
+    }
   };
 
   useSpeechRecognitionEvent('result', (e) => {
@@ -126,6 +132,9 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
   const slotHit = slots.some((s) => s.time === draft.time);
   const title = (target.mode === 'edit' ? text : draft.title || text).trim();
   const editing = target.mode === 'edit';
+  // Only a new entry can go to AlpesOS: an existing reminder already lives on the phone.
+  const canPro = !editing && proEnabled();
+  const pro = canPro && !!draft.pro;
 
   return (
     <>
@@ -148,6 +157,22 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
       />
       {!editing && draft.title && draft.title !== text.trim() ? <Text style={st.preview}>{draft.title}</Text> : null}
 
+      {canPro ? (
+        <>
+          <Label>Pour</Label>
+          <View style={st.row}>
+            <Chip label="Perso" on={!pro} onPress={() => {
+                proChosen.current = false;
+                setDraft({ ...draft, pro: false });
+              }} />
+            <Chip label="Pro" sub="AlpesOS" on={pro} onPress={() => {
+                proChosen.current = true;
+                setDraft({ ...draft, pro: true, repeat: 'once' });
+              }} />
+          </View>
+        </>
+      ) : null}
+
       <Label>Quand</Label>
       <View style={st.row}>
         <Chip label="Aujourd'hui" on={isToday} onPress={() => setDraft({ ...draft, day: today })} />
@@ -167,8 +192,8 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
         <Chip label={slotHit ? 'Autre heure' : draft.time.replace(':', 'h')} on={!slotHit} onPress={pickTime} />
       </View>
 
-      <Label>Répéter</Label>
-      <View style={st.row}>
+      {pro ? null : <Label>Répéter</Label>}
+      <View style={[st.row, pro && { display: 'none' }]}>
         {REPEATS.map(([k, l]) => (
           <Chip
             key={k}
@@ -178,7 +203,7 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
           />
         ))}
       </View>
-      {draft.repeat === 'weekdays' ? (
+      {!pro && draft.repeat === 'weekdays' ? (
         <View style={[st.row, { marginTop: 12, gap: 6 }]}>
           {WEEK.map((d) => {
             const on = draft.days.includes(d);
@@ -198,9 +223,9 @@ function EditBody({ target, slots, onSave, onDelete }: Props & { target: EditTar
       ) : null}
 
       <PrimaryButton
-        title={editing ? 'Enregistrer' : 'Ajouter'}
-        disabled={!title || (draft.repeat === 'weekdays' && !draft.days.length)}
-        onPress={() => onSave({ ...draft, title }, target.mode === 'edit' ? target.reminder.id : undefined)}
+        title={editing ? 'Enregistrer' : pro ? 'Envoyer à AlpesOS' : 'Ajouter'}
+        disabled={!title || (!pro && draft.repeat === 'weekdays' && !draft.days.length)}
+        onPress={() => onSave(pro ? { ...draft, title, pro, repeat: 'once' } : { ...draft, title, pro: false }, target.mode === 'edit' ? target.reminder.id : undefined)}
       />
       {editing ? (
         <Pressable onPress={() => target.mode === 'edit' && onDelete(target.reminder.id)} style={st.delete} accessibilityRole="button">
