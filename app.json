@@ -3,7 +3,7 @@
     "name": "Rappels",
     "slug": "rappels",
     "scheme": "rappels",
-    "version": "1.2.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -19,7 +19,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "fr.chavard.rappels",
-      "versionCode": 3,
+      "versionCode": 6,
       "permissions": [
         "USE_EXACT_ALARM",
         "RECORD_AUDIO",
@@ -32,6 +32,7 @@
     },
     "plugins": [
       "./plugins/with-assistant",
+      "./plugins/with-room-keep",
       "@react-native-community/datetimepicker",
       "expo-font",
       [
@@ -52,7 +53,8 @@
             "com.google.android.as"
           ]
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "backgroundColor": "#F1F4F3"
   }
