@@ -1,5 +1,6 @@
 import app from '../../app.json';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const { addRule } = require('../../plugins/with-room-keep');
 
 test('the release build keeps the Room database constructor WorkManager needs at launch', () => {
